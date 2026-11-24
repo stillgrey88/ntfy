@@ -267,7 +267,8 @@ func popupWndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr
 	case wmNcLButtonDown:
 		// allow dragging the popup by grabbing anywhere on it
 		const htCaption = 2
-		return procDefWindowProcW.Call(uintptr(hwnd), wmNcHitTest, htCaption, lParam)
+		ret, _, _ := procDefWindowProcW.Call(uintptr(hwnd), wmNcHitTest, htCaption, lParam)
+		return ret
 
 	case wmDestroy:
 		popupMu.Lock()
@@ -291,7 +292,8 @@ func popupWndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr
 		}
 		return 0
 	}
-	return procDefWindowProcW.Call(uintptr(hwnd), uintptr(msg), wParam, lParam)
+	ret, _, _ := procDefWindowProcW.Call(uintptr(hwnd), uintptr(msg), wParam, lParam)
+	return ret
 }
 
 func lParamPoint(lParam uintptr) (int, int) {

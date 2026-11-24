@@ -59,6 +59,8 @@ var (
 	procCreatePen        = gdi32.NewProc("CreatePen")
 	procRectangle        = gdi32.NewProc("Rectangle")
 	procSetTextColor     = gdi32.NewProc("SetTextColor")
+	procGetStockObject   = gdi32.NewProc("GetStockObject")
+	procGetDlgItem       = user32.NewProc("GetDlgItem")
 
 	procShellExecuteW = shell32.NewProc("ShellExecuteW")
 )
@@ -114,6 +116,7 @@ const (
 	dtLeft        = 0x0000
 	dtCenter      = 0x0001
 	dtTop         = 0x0004
+	dtVCenter     = 0x0004
 	dtWordbreak   = 0x0010
 	dtSingleLine  = 0x0020
 	dtEditControl = 0x0020
@@ -365,7 +368,8 @@ func pumpWndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr 
 		runGuiTask(lParam)
 		return 0
 	}
-	return procDefWindowProcW.Call(uintptr(hwnd), uintptr(msg), wParam, lParam)
+	ret, _, _ := procDefWindowProcW.Call(uintptr(hwnd), uintptr(msg), wParam, lParam)
+	return ret
 }
 
 // runGUIMainLoop runs the Win32 message loop on the current (main) thread.
