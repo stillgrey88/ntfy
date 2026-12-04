@@ -57,11 +57,15 @@ func main() {
 	if filename == "" {
 		filename = defaultConfigFilename()
 	}
-	conf, err := loadConfigFile(filename)
+	conf, err := loadConfigFileNormalized(filename)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ntfy-pager: cannot load config %s: %s\n", filename, err)
 		os.Exit(1)
 	}
+
+	// Wire up file logging immediately so every later step is traceable
+	initLogging(filename)
+	log.Info("Loaded config from %s (base-url=%s, topics=%v, auth=%s)", filename, conf.BaseURL, conf.Topics, authMode(conf))
 
 	// Command line overrides
 	if *baseURL != "" {
@@ -100,9 +104,13 @@ func main() {
 
 	if len(conf.Topics) == 0 {
 		// No topics configured: open the settings window so the user can enter them
+		pushStatus("Конфигурация: топики не заданы. Открываю окно настроек…")
 		log.Warn("No topics configured, opening settings window")
 		*showSettings = true
 		conf.Topics = []string{"example"} // placeholder until configured
+	} else if err := validateConfig(conf); err != nil {
+		pushStatus(err.Error())
+		log.Warn("%s", err.Error())
 	}
 
 	app := &App{
@@ -175,15 +183,23 @@ func (a *App) notify(m *client.Message) {
 // reconnecting whenever the config changes (or the underlying client loses
 // its connection — the ntfy client itself retries internally)
 func (a *App) subscriptionLoop() {
+	first := true
 	for {
+		conf := a.config()
+		if first && len(conf.Topics) > 0 {
+			precheckConnection(a, conf) // shows status popups: connected / why not
+		}
+		first = false
 		if err := a.runSubscription(); err != nil {
-			log.Warn("Subscription failed: %s", err.Error())
+			desc := describeError(conf.BaseURL, err)
+			pushStatus(desc)
+			log.Warn("STATUS: %s", desc)
 		}
 		select {
 		case <-a.reconnectCh:
 			log.Debug("Reconnecting due to config change")
-		case <-time.After(time.Second):
-			// runSubscription returned unexpectedly, retry
+		case <-time.After(3 * time.Second):
+			// runSubscription returned unexpectedly, retry with backoff
 		}
 	}
 }
@@ -191,39 +207,28 @@ func (a *App) subscriptionLoop() {
 func (a *App) runSubscription() error {
 	conf := a.config()
 
-	// Reuse the ntfy client config for default-host expansion of short topic names
+	// Reuse the ntfy client for the actual SSE subscription (read path only).
+	// We always pass fully expanded topic URLs so there is no ambiguity in
+	// default-host handling.
 	nc := client.NewConfig()
-	nc.DefaultHost = strings.TrimPrefix(strings.TrimPrefix(conf.BaseURL, "https://"), "http://")
-	if !strings.Contains(nc.DefaultHost, ".") && nc.DefaultHost != "localhost" {
-		nc.DefaultHost = conf.BaseURL // already a full URL-ish value
-	}
 	cl := client.New(nc)
 
-	var options []client.SubscribeOption
-	if conf.Since != "" {
-		options = append(options, client.WithSince(conf.Since))
-	}
-	if conf.Token != "" {
-		options = append(options, client.WithBearerAuth(conf.Token))
-	} else if conf.User != "" {
-		parts := strings.SplitN(conf.User, ":", 2)
-		if len(parts) == 2 {
-			options = append(options, client.WithBasicAuth(parts[0], parts[1]))
-		} else {
-			options = append(options, client.WithBasicAuth(parts[0], ""))
-		}
-	}
-	if minPrio := conf.priorityMin(); minPrio > 0 {
-		options = append(options, client.WithFilter("priority", fmt.Sprintf("%d", minPrio)))
-	}
+	options := buildSubscribeOptions(conf)
 
+	var urls []string
 	for _, topic := range conf.Topics {
-		subID, err := cl.Subscribe(topic, options...)
+		topicURL, err := expandTopicURL(conf.BaseURL, topic)
 		if err != nil {
 			return err
 		}
-		log.Info("Subscribed to topic: %s (receive-only pager mode)", topic)
-		_ = subID
+		urls = append(urls, topicURL)
+	}
+
+	for i, topic := range conf.Topics {
+		if _, err := cl.Subscribe(urls[i], options...); err != nil {
+			return fmt.Errorf("topic %q: %s", topic, err.Error())
+		}
+		log.Info("STATUS: Подписка активна: %s (режим пейджера, только приём)", urls[i])
 	}
 
 	prioMin := conf.priorityMin()
@@ -248,13 +253,23 @@ func (a *App) runSubscription() error {
 // visible at a time; the next one is shown once the current one was closed or
 // timed out
 func (a *App) notificationDispatcher() {
-	for m := range a.notifyCh {
-		conf := a.config()
-		a.addVisible(1)
-		done := displayNotification(m, conf)
-		<-done
-		a.addVisible(-1)
+	for {
+		// Prefer real messages, but also drain status popups
+		select {
+		case m := <-a.notifyCh:
+			a.showPopup(m)
+		case m := <-statusNotifyCh:
+			a.showPopup(m)
+		}
 	}
+}
+
+func (a *App) showPopup(m *client.Message) {
+	conf := a.config()
+	a.addVisible(1)
+	done := displayNotification(m, conf)
+	<-done
+	a.addVisible(-1)
 }
 
 func (a *App) addVisible(delta int) {
