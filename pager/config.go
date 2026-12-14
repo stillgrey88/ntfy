@@ -23,6 +23,7 @@ type Config struct {
 	Since          string       `yaml:"since"`
 	FilterPriority string       `yaml:"filter-priority"`
 	Notify         NotifyConfig `yaml:"notify"`
+
 }
 
 // NotifyConfig describes how popup notifications are displayed

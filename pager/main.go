@@ -224,6 +224,12 @@ func (a *App) runSubscription() error {
 		urls = append(urls, topicURL)
 	}
 
+	// Pager semantics: only messages published while the app is running should
+	// pop up. The server's default since= window returns up to 12h of history
+	// when the stream opens; we skip everything older than the moment the
+	// subscription was established (small clock-skew tolerance included).
+	subStart := time.Now().Unix() - 5
+
 	for i, topic := range conf.Topics {
 		if _, err := cl.Subscribe(urls[i], options...); err != nil {
 			return fmt.Errorf("topic %q: %s", topic, err.Error())
@@ -242,6 +248,10 @@ func (a *App) runSubscription() error {
 			}
 			if prioMin > 0 && m.Priority < prioMin {
 				continue // in case the server does not support the priority filter
+			}
+			if m.Time > 0 && m.Time < subStart {
+				log.Info("Пропущено старое сообщение [%s] t=%d (до запуска подписки)", m.Topic, m.Time)
+				continue
 			}
 			log.Info("Message received [%s]: %s %s", m.Topic, m.Title, m.Message)
 			a.notify(m)

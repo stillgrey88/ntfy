@@ -136,14 +136,14 @@ func loadConfigFileNormalized(filename string) (*Config, error) {
 	return c, nil
 }
 
-// buildSubscribeOptions turns the config into ntfy client subscribe options
+// buildSubscribeOptions turns the config into ntfy client subscribe options.
+// NOTE: we deliberately do NOT send since=all: with a long message backlog on
+// the server that would flood the pager with old messages, and some servers /
+// proxies mishandle very long-lived SSE streams started with since=all. The
+// default (last 12 hours) is used instead; messages older than the moment the
+// subscription was established are filtered out client-side (see runSubscription).
 func buildSubscribeOptions(conf *Config) []client.SubscribeOption {
 	var options []client.SubscribeOption
-	if conf.Since != "" {
-		options = append(options, client.WithSince(conf.Since))
-	} else {
-		options = append(options, client.WithSince("all"))
-	}
 	if conf.Token != "" {
 		options = append(options, client.WithBearerAuth(conf.Token))
 	} else if conf.User != "" {
