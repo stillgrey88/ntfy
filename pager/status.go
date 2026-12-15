@@ -144,6 +144,13 @@ func loadConfigFileNormalized(filename string) (*Config, error) {
 // subscription was established are filtered out client-side (see runSubscription).
 func buildSubscribeOptions(conf *Config) []client.SubscribeOption {
 	var options []client.SubscribeOption
+	// CRITICAL: the ntfy server treats a stream without an explicit since= as
+	// "return up to 12h of history first" (see docs.ntfy.sh/subscribe). Those
+	// backlogged messages are then filtered out client-side in runSubscription.
+	// Omitting since= entirely makes the pager look like it "never receives
+	// anything" on topics with a backlog, because the live message is stuck
+	// behind the whole history and/or skipped by the pager filter logic.
+	options = append(options, client.WithSinceUnixTime(time.Now().Unix()-5))
 	if conf.Token != "" {
 		options = append(options, client.WithBearerAuth(conf.Token))
 	} else if conf.User != "" {

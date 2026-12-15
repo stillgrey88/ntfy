@@ -3,6 +3,8 @@
 package main
 
 import (
+	"strconv"
+	"strings"
 	"runtime"
 	"sync"
 	"time"
@@ -412,4 +414,33 @@ func postMainLoopQuit() {
 // guiEnsureMainThread locks the current goroutine to the OS thread
 func guiEnsureMainThread() {
 	runtime.LockOSThread()
+}
+
+// additional Win32 APIs and messages used by the rich popup windows
+var (
+procSetCursor    = user32.NewProc("SetCursor")
+procGetTextMetricsW = gdi32.NewProc("GetTextMetricsW")
+)
+
+const (
+wmMouseMove   = 0x0200
+wmNotify      = 0x004E
+wmSetCursor   = 0x0020
+swpShowWindow = 0x0040
+bsPushbuttonX = bsPushbutton
+)
+
+// small helpers used by the rich popup windows
+func setWindowText(hwnd windows.HWND, text string) {
+procSetWindowTextW.Call(uintptr(hwnd), uintptr(unsafe.Pointer(utf16ptr(text))))
+}
+
+func itoa(n int) string {
+return strconv.Itoa(n)
+}
+
+func trimFloat(f float64) string {
+s := strconv.FormatFloat(f, 'f', 1, 64)
+s = strings.TrimSuffix(s, ".0")
+return s
 }
