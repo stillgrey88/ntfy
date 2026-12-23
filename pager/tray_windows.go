@@ -76,6 +76,7 @@ const (
 
 	tpmRightButton = 0x0004
 	tpmRetain      = 0x0024
+	tpmReturnCmdFlag = 0x0100 // TPM_RETURNCMD: TrackPopupMenuEx returns the chosen command id
 	mfString       = 0x0000
 	mfSeparator    = 0x0008
 	imageIcon      = 1
@@ -121,7 +122,9 @@ func showTrayMenu(hwnd windows.HWND) {
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	// SetForegroundWindow is required so the menu closes when clicking elsewhere
 	procSetForegroundWindow.Call(uintptr(hwnd))
-	procTrackPopupMenuEx.Call(menu, tpmRightButton, uintptr(pt.x), uintptr(pt.y), uintptr(hwnd), 0)
+	trayReturnCmd = 0
+	ret, _, _ := procTrackPopupMenuEx.Call(menu, tpmRightButton|tpmReturnCmdFlag, uintptr(pt.x), uintptr(pt.y), uintptr(hwnd), 0)
+	trayReturnCmd = ret
 
 	switch {
 	case lastTrayCommand(trayMenuSettin):
@@ -263,8 +266,8 @@ func makeTrayIcon(state int) windows.Handle {
 	ii.fType = 1 // RT_ICON-ish for CreateIconIndirect (IMAGE_ICON)
 	ii.width = 16
 	ii.height = 16
-	ii.hbmMask = mask
-	ii.hbmColor = bitmap
+	ii.hbmMask = windows.Handle(mask)
+	ii.hbmColor = windows.Handle(bitmap)
 	icon, _, _ := user32.NewProc("CreateIconIndirect").Call(uintptr(unsafe.Pointer(&ii)))
 
 	procSelectObject.Call(memdc, oldBmp)
@@ -312,3 +315,33 @@ func trayRefreshLoop() {
 }
 
 func stringsLower(s string) string { return toLowerASCII(s) }
+
+// toLowerASCII lowercases ASCII letters only (status text is matched on
+// lowercase Russian words that never contain ASCII, so this is sufficient).
+func toLowerASCII(s string) string {
+	b := []byte(s)
+	changed := false
+	for i := 0; i < len(b); i++ {
+		if b[i] >= 'A' && b[i] <= 'Z' {
+			b[i] += 'a' - 'A'
+			changed = true
+		}
+	}
+	if !changed {
+		return s
+	}
+	return string(b)
+}
+
+// stringsContains reports whether substr is within s.
+func stringsContains(s, substr string) bool {
+	if substr == "" {
+		return true
+	}
+	for i := 0; i+len(substr) <= len(s); i++ {
+		if s[i:i+len(substr)] == substr {
+			return true
+		}
+	}
+	return false
+}

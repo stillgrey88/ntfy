@@ -124,6 +124,11 @@ func main() {
 	// their messages. It must run on the main OS thread (required on Windows).
 	runtime.LockOSThread()
 
+	// System tray icon: created on the GUI thread before the message loop starts,
+	// so the user always has a visible affordance (settings / test / quit menu).
+	startTrayIcon(app)
+	go trayRefreshLoop()
+
 	// Everything else runs in worker goroutines, so we never block here.
 	go func() {
 		if *showSettings {

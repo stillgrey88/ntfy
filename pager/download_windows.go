@@ -63,10 +63,8 @@ func parseInetURL(raw string) (*inetURL, error) {
 	} else {
 		u.host, u.path = raw, "/"
 	}
-	if j := strings.IndexByte(u.host, ':') >= 0; true {
-		if k := strings.IndexByte(u.host, ':'); k >= 0 {
-			u.host = u.host[:k]
-		}
+	if k := strings.IndexByte(u.host, ':'); k >= 0 {
+		u.host = u.host[:k]
 	}
 	if u.host == "" {
 		return nil, errors.New("пустой хост в URL")

@@ -1,6 +1,6 @@
 module heckel.io/ntfy/v2
 
-go 1.26.0
+go 1.24.0
 
 require (
 	cloud.google.com/go/firestore v1.29.2 // indirect
@@ -17,8 +17,8 @@ require (
 	golang.org/x/crypto v0.59.0
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0
-	golang.org/x/term v0.48.0
-	golang.org/x/time v0.16.0
+	golang.org/x/term v0.28.0
+	golang.org/x/time v0.9.0
 	google.golang.org/api v0.314.0
 	gopkg.in/yaml.v2 v2.4.0
 )
@@ -34,7 +34,7 @@ require (
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/prometheus/client_golang v1.25.0
 	github.com/stripe/stripe-go/v74 v74.30.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.31.0
 	golang.org/x/text v0.44.0
 )
 
